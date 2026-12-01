@@ -1,0 +1,24 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.55; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #172f46; background: #f4f7fa; }
+main { max-width: 648px; margin: 3rem auto; padding: 0 1.5rem; }
+header { margin-bottom: 2rem; }
+h1 { margin: 0; font-size: clamp(1.7rem, 5vw, 2.5rem); letter-spacing: -0.035em; }
+.eyebrow { margin-bottom: 0.4rem; color: #365d7f; font-size: 0.85rem; }
+form { padding-block: 1.5rem; border-block: 1px solid #bdcbd7; margin-block: 0 2rem; }
+label { display: block; font-weight: 600; margin-bottom: 0.35rem; }
+input, select, button { font: inherit; border: 1px solid #7691a8; border-radius: 0.3rem; padding: 0.55rem 0.75rem; }
+input, select { width: 100%; color: inherit; background: #fff; }
+.options { display: grid; grid-template-columns: 1fr 2fr; gap: 1rem; margin-block: 1rem; }
+button { cursor: pointer; color: #fff; background: #0059b5; border-color: #0059b5; }
+a { color: #0059b5; }
+:focus-visible { outline: 3px solid #006cdb; outline-offset: 3px; }
+@media (prefers-color-scheme: dark) {
+  body { color: #e4edf5; background: #101c27; }
+  .eyebrow { color: #b0cadf; }
+  input, select { background: #172a3b; }
+  a { color: #9dcaff; }
+}
+@media (max-width: 360px) {
+  main { padding-inline: 0.5rem; }
+}

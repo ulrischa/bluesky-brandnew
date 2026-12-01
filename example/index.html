@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>bluesky-brandnew — example</title>
+  <link rel="stylesheet" href="./example.css">
+  <script type="module" src="./example.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Web component example</p>
+      <h1>bluesky-brandnew</h1>
+      <p>Recent original posts, displayed using the official Bluesky embeds.</p>
+    </header>
+    <form id="settings">
+      <label for="profile">Profile</label>
+      <input id="profile" name="profile" value="bsky.app" required autocomplete="off" spellcheck="false">
+      <div class="options">
+        <div>
+          <label for="count">Posts</label>
+          <input id="count" name="count" type="number" min="1" max="20" value="5" required>
+        </div>
+        <div>
+          <label for="theme">Theme</label>
+          <select id="theme" name="theme">
+            <option value="auto">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+      </div>
+      <button type="submit">Show posts</button>
+    </form>
+    <bluesky-brandnew id="feed" profile="bsky.app" count="5">
+      <a href="https://bsky.app/profile/bsky.app">View posts on Bluesky</a>
+    </bluesky-brandnew>
+  </main>
+</body>
+</html>
