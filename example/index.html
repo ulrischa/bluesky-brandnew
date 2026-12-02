@@ -33,6 +33,14 @@
       </div>
       <button type="submit">Show posts</button>
     </form>
+    <fieldset id="appearance">
+      <legend>Live styling</legend>
+      <label class="range-label" for="width">Maximum width (px) <output id="width-value" for="width">600</output></label>
+      <input id="width" type="range" min="300" max="600" step="10" value="600" aria-describedby="size-help">
+      <label class="range-label" for="gap">Space between posts (px) <output id="gap-value" for="gap">16</output></label>
+      <input id="gap" type="range" min="0" max="48" step="4" value="16">
+      <p id="size-help">Height follows the content. Changing the width does not scale text inside the posts.</p>
+    </fieldset>
     <bluesky-brandnew id="feed" profile="bsky.app" count="5">
       <a href="https://bsky.app/profile/bsky.app">View posts on Bluesky</a>
     </bluesky-brandnew>

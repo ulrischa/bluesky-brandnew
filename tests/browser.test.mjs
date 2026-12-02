@@ -40,18 +40,27 @@ before(async () => {
   server = createServer(async (request, response) => {
     response.setHeader('Content-Security-Policy', csp);
     const path = new URL(request.url, 'http://localhost').pathname;
-    if (path === '/' || path === '/unregistered') {
+    if (path === '/' || path === '/unregistered' || path === '/nested/page/') {
       response.setHeader('Content-Type', 'text/html');
       response.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fixture</title>
         ${path === '/' ? '<script type="module" src="/bluesky-brandnew.js"></script>' : ''}
         </head><body><main></main></body></html>`);
       return;
     }
-    const files = ['/bluesky-brandnew.js', '/bluesky-brandnew.css'];
-    if (!files.includes(path)) { response.writeHead(404).end(); return; }
+    const files = {
+      '/bluesky-brandnew.js': 'bluesky-brandnew.js',
+      '/bluesky-brandnew.css': 'bluesky-brandnew.css',
+      '/assets/js/bluesky-brandnew.js': 'bluesky-brandnew.js',
+      '/assets/js/bluesky-brandnew.css': 'bluesky-brandnew.css',
+      '/assets/css/bluesky-brandnew.css': 'bluesky-brandnew.css',
+      '/example/index.html': 'example/index.html',
+      '/example/example.js': 'example/example.js',
+      '/example/example.css': 'example/example.css',
+    };
+    if (!Object.hasOwn(files, path)) { response.writeHead(404).end(); return; }
     try {
-      response.setHeader('Content-Type', path.endsWith('.js') ? 'text/javascript' : 'text/css');
-      response.end(await readFile(new URL(path.slice(1), root)));
+      response.setHeader('Content-Type', path.endsWith('.html') ? 'text/html' : path.endsWith('.js') ? 'text/javascript' : 'text/css');
+      response.end(await readFile(new URL(files[path], root)));
     } catch { response.writeHead(500).end(); }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -396,4 +405,88 @@ test('keeps tall responsive embeds fitted when the viewport changes', async t =>
     assert.equal(dimensions.viewport, dimensions.content);
     assert.equal(dimensions.overflow, false);
   }
+});
+
+test('loads CSS from a separate directory relative to the document and restores the module default', async t => {
+  const { page } = await setup(t);
+  await page.goto(`${origin}/nested/page/`);
+  const stylesheets = [];
+  page.on('request', request => {
+    if (request.resourceType() === 'stylesheet') stylesheets.push(new URL(request.url()).pathname);
+  });
+  await add(page, { stylesheet: '../../assets/css/bluesky-brandnew.css', count: '1' });
+  await page.evaluate(() => import('/assets/js/bluesky-brandnew.js'));
+  await state(page, 'ready');
+  await page.waitForFunction(() => document.querySelector('bluesky-brandnew').shadowRoot.querySelector('link').sheet);
+  assert.deepEqual(stylesheets, ['/assets/css/bluesky-brandnew.css']);
+  assert.equal(await page.locator('bluesky-brandnew').evaluate(el => getComputedStyle(el).maxInlineSize), '600px');
+  await page.evaluate(() => document.querySelector('bluesky-brandnew').removeAttribute('stylesheet'));
+  await page.waitForFunction(() => window.events.filter(e => e.type === 'bluesky-load').length === 2);
+  await page.waitForFunction(() => document.querySelector('bluesky-brandnew').shadowRoot.querySelector('link').sheet);
+  assert.equal(stylesheets.at(-1), '/assets/js/bluesky-brandnew.css');
+  assert.deepEqual(await page.evaluate(() => window.violations), []);
+});
+
+test('rejects unsafe stylesheet URLs before making stylesheet or Bluesky requests', async t => {
+  const { page, requests } = await setup(t);
+  const stylesheets = [];
+  page.on('request', request => {
+    if (request.resourceType() === 'stylesheet') stylesheets.push(request.url());
+  });
+  for (const stylesheet of ['javascript:alert(1)', 'data:text/css,body{}', 'file:///tmp/style.css', 'blob:https://example.test/id', 'https://user:password@example.test/style.css']) {
+    await page.evaluate(() => document.querySelector('main').replaceChildren());
+    await add(page, { stylesheet });
+    await state(page, 'error');
+    assert.equal(await page.evaluate(() => window.events.at(-1).code), 'configuration');
+  }
+  assert.equal(requests.length, 0);
+  assert.deepEqual(stylesheets, []);
+});
+
+test('website CSS changes width, spacing and parts without replacing embeds', async t => {
+  const { page, requests } = await setup(t);
+  await add(page, { count: '2' });
+  await state(page, 'ready');
+  await page.evaluate(() => { window.savedFrame = document.querySelector('bluesky-brandnew').shadowRoot.querySelector('iframe'); });
+  await page.route('**/site.css', route => route.fulfill({ contentType: 'text/css', body: `
+    bluesky-brandnew { inline-size:100%; max-inline-size:420px; margin-inline:auto; --bluesky-gap:24px; }
+    bluesky-brandnew::part(post) { padding:8px; background:#f3f4f6; }
+    bluesky-brandnew::part(status) { font-size:14px; }
+  ` }));
+  await page.addStyleTag({ url: `${origin}/site.css` });
+  const appearance = await page.locator('bluesky-brandnew').evaluate(el => ({
+    width: el.getBoundingClientRect().width,
+    gap: getComputedStyle(el.shadowRoot.querySelector('ol')).gap,
+    padding: getComputedStyle(el.shadowRoot.querySelector('li')).padding,
+    statusSize: getComputedStyle(el.shadowRoot.querySelector('[role=status]')).fontSize,
+    sameFrame: window.savedFrame === el.shadowRoot.querySelector('iframe'),
+  }));
+  assert.deepEqual(appearance, { width: 420, gap: '24px', padding: '8px', statusSize: '14px', sameFrame: true });
+  assert.equal(requests.length, 1);
+  assert.deepEqual(await page.evaluate(() => window.violations), []);
+});
+
+test('the example resizes posts live without reloading the feed', async t => {
+  const { page, requests } = await setup(t, () => ({
+    feed: Array.from({ length: 5 }, (_, i) => post(`p${i}`, {
+      post: { author: { did, handle: 'bsky.app' } },
+    })),
+  }));
+  await page.goto(`${origin}/example/index.html`);
+  await page.locator('bluesky-brandnew').scrollIntoViewIfNeeded();
+  await state(page, 'ready');
+  await page.locator('#width').evaluate(input => {
+    input.value = '420';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.locator('#gap').evaluate(input => {
+    input.value = '24';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  assert.equal(await page.locator('#width-value').textContent(), '420');
+  assert.equal(await page.locator('#gap-value').textContent(), '24');
+  assert.equal(await page.locator('bluesky-brandnew').evaluate(el => el.getBoundingClientRect().width), 420);
+  assert.equal(await page.locator('bluesky-brandnew ol').evaluate(el => getComputedStyle(el).gap), '24px');
+  assert.equal(requests.length, 1);
+  assert.deepEqual(await page.evaluate(() => window.violations), []);
 });

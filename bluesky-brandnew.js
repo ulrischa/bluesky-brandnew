@@ -20,6 +20,7 @@ const messages = {
     timeout: 'Bluesky did not respond in time.',
     rateLimit: 'Bluesky is limiting requests. Please try again later.',
     config: 'Check the profile, count, theme and loading attributes.',
+    stylesheet: 'Check the stylesheet attribute: use an HTTP(S) URL without credentials.',
     retry: 'Try again',
     list: 'Recent Bluesky posts',
     post: number => `Bluesky post ${number}`,
@@ -34,6 +35,7 @@ const messages = {
     timeout: 'Bluesky hat nicht rechtzeitig geantwortet.',
     rateLimit: 'Bluesky begrenzt gerade die Anfragen. Bitte später erneut versuchen.',
     config: 'Bitte die Attribute profile, count, theme und loading prüfen.',
+    stylesheet: 'Bitte das Attribut stylesheet prüfen: eine HTTP(S)-URL ohne Zugangsdaten verwenden.',
     retry: 'Erneut versuchen',
     list: 'Aktuelle Bluesky-Beiträge',
     post: number => `Bluesky-Beitrag ${number}`,
@@ -131,9 +133,10 @@ async function fetchPosts(actor, count, signal) {
 }
 
 export class BlueskyBrandnew extends HTMLElement {
-  static observedAttributes = ['profile', 'count', 'theme', 'loading', 'disabled', 'lang'];
+  static observedAttributes = ['profile', 'count', 'theme', 'loading', 'disabled', 'lang', 'stylesheet'];
 
   #root;
+  #stylesheet;
   #list;
   #status;
   #retry;
@@ -148,9 +151,9 @@ export class BlueskyBrandnew extends HTMLElement {
   constructor() {
     super();
     this.#root = this.attachShadow({ mode: 'open' });
-    const stylesheet = document.createElement('link');
-    stylesheet.rel = 'stylesheet';
-    stylesheet.href = new URL('./bluesky-brandnew.css', import.meta.url).href;
+    this.#stylesheet = document.createElement('link');
+    this.#stylesheet.rel = 'stylesheet';
+    this.#stylesheet.referrerPolicy = 'no-referrer';
 
     this.#status = document.createElement('p');
     this.#status.setAttribute('role', 'status');
@@ -165,7 +168,7 @@ export class BlueskyBrandnew extends HTMLElement {
     this.#list.setAttribute('part', 'list');
     this.#list.tabIndex = -1;
     this.#fallback = document.createElement('slot');
-    this.#root.append(stylesheet, this.#status, this.#retry, this.#list, this.#fallback);
+    this.#root.append(this.#stylesheet, this.#status, this.#retry, this.#list, this.#fallback);
   }
 
   connectedCallback() {
@@ -224,6 +227,21 @@ export class BlueskyBrandnew extends HTMLElement {
     this.#text = language?.toLowerCase().startsWith('de') ? messages.de : messages.en;
     this.#list.setAttribute('aria-label', this.#text.list);
     this.#retry.textContent = this.#text.retry;
+
+    try {
+      const path = (this.getAttribute('stylesheet') || '').trim();
+      // Explicit paths follow HTML link semantics; the default stays beside this module.
+      const url = new URL(path || './bluesky-brandnew.css', path ? this.baseURI : import.meta.url);
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+        throw new Error('Invalid stylesheet URL');
+      }
+      if (this.#stylesheet.href !== url.href) this.#stylesheet.href = url.href;
+    } catch {
+      this.#stylesheet.removeAttribute('href');
+      this.#setState('error', this.#text.stylesheet);
+      this.#emit('bluesky-error', { code: 'configuration' });
+      return;
+    }
 
     if (this.hasAttribute('disabled')) {
       this.#setState('disabled', '');
